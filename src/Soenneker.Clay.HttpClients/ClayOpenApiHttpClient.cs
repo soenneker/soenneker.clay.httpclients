@@ -14,6 +14,8 @@ namespace Soenneker.Clay.HttpClients;
 /// <inheritdoc cref="IClayOpenApiHttpClient" />
 public sealed class ClayOpenApiHttpClient : IClayOpenApiHttpClient
 {
+    private readonly string _httpClientCacheKey = $"{nameof(ClayOpenApiHttpClient)}:{Guid.NewGuid():N}";
+
     private readonly IHttpClientCache _httpClientCache;
     private readonly IConfiguration _config;
 
@@ -27,7 +29,7 @@ public sealed class ClayOpenApiHttpClient : IClayOpenApiHttpClient
 
     public ValueTask<HttpClient> Get(CancellationToken cancellationToken = default)
     {
-        return _httpClientCache.Get(nameof(ClayOpenApiHttpClient), (config: _config, baseUrl: _config["Clay:ClientBaseUrl"] ?? _prodBaseUrl), static state =>
+        return _httpClientCache.Get(_httpClientCacheKey, (config: _config, baseUrl: _config["Clay:ClientBaseUrl"] ?? _prodBaseUrl), static state =>
         {
             var apiKey = state.config.GetStringStrict("Clay:ApiKey");
             string authHeaderName = state.config["Clay:AuthHeaderName"] ?? "clay-api-key";
@@ -47,11 +49,11 @@ public sealed class ClayOpenApiHttpClient : IClayOpenApiHttpClient
 
     public void Dispose()
     {
-        _httpClientCache.RemoveSync(nameof(ClayOpenApiHttpClient));
+        _httpClientCache.RemoveSync(_httpClientCacheKey);
     }
 
     public ValueTask DisposeAsync()
     {
-        return _httpClientCache.Remove(nameof(ClayOpenApiHttpClient));
+        return _httpClientCache.Remove(_httpClientCacheKey);
     }
 }
