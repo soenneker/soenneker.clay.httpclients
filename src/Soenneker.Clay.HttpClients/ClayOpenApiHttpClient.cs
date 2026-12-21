@@ -14,12 +14,17 @@ namespace Soenneker.Clay.HttpClients;
 /// <inheritdoc cref="IClayOpenApiHttpClient" />
 public sealed class ClayOpenApiHttpClient : IClayOpenApiHttpClient
 {
-    private readonly string _httpClientCacheKey = $"{nameof(ClayOpenApiHttpClient)}:{Guid.NewGuid():N}";
+    private const string _cacheKeyPrefix = nameof(ClayOpenApiHttpClient) + ":";
+    private readonly string _httpClientCacheKey = string.Create(_cacheKeyPrefix.Length + 32, Guid.NewGuid(), static (buffer, id) =>
+    {
+        _cacheKeyPrefix.AsSpan().CopyTo(buffer);
+        id.TryFormat(buffer[_cacheKeyPrefix.Length..], out _, "N");
+    });
 
     private readonly IHttpClientCache _httpClientCache;
     private readonly IConfiguration _config;
 
-    private const string _prodBaseUrl = "https://api.clay.com/public/v0";
+    private static readonly Uri _prodBaseAddress = new("https://api.clay.com/public/v0");
 
     public ClayOpenApiHttpClient(IHttpClientCache httpClientCache, IConfiguration config)
     {
@@ -29,16 +34,17 @@ public sealed class ClayOpenApiHttpClient : IClayOpenApiHttpClient
 
     public ValueTask<HttpClient> Get(CancellationToken cancellationToken = default)
     {
-        return _httpClientCache.Get(_httpClientCacheKey, (config: _config, baseUrl: _config["Clay:ClientBaseUrl"] ?? _prodBaseUrl), static state =>
+        return _httpClientCache.Get(_httpClientCacheKey, _config, static config =>
         {
-            var apiKey = state.config.GetStringStrict("Clay:ApiKey");
-            string authHeaderName = state.config["Clay:AuthHeaderName"] ?? "clay-api-key";
-            string authHeaderValueTemplate = state.config["Clay:AuthHeaderValueTemplate"] ?? "{token}";
-            string authHeaderValue = authHeaderValueTemplate.Replace("{token}", apiKey, StringComparison.Ordinal);
+            string? baseUrl = config["Clay:ClientBaseUrl"];
+            var apiKey = config.GetStringStrict("Clay:ApiKey");
+            string authHeaderName = config["Clay:AuthHeaderName"] ?? "clay-api-key";
+            string? template = config["Clay:AuthHeaderValueTemplate"];
+            string authHeaderValue = template is null ? apiKey : template.Replace("{token}", apiKey, StringComparison.Ordinal);
 
             return new HttpClientOptions
             {
-                BaseAddress = new Uri(state.baseUrl),
+                BaseAddress = baseUrl is null ? _prodBaseAddress : new Uri(baseUrl),
                 DefaultRequestHeaders = new Dictionary<string, string>
                 {
                     {authHeaderName, authHeaderValue},
