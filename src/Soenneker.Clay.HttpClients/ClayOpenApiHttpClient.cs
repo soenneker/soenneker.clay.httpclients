@@ -14,12 +14,7 @@ namespace Soenneker.Clay.HttpClients;
 /// <inheritdoc cref="IClayOpenApiHttpClient" />
 public sealed class ClayOpenApiHttpClient : IClayOpenApiHttpClient
 {
-    private const string _cacheKeyPrefix = nameof(ClayOpenApiHttpClient) + ":";
-    private readonly string _httpClientCacheKey = string.Create(_cacheKeyPrefix.Length + 32, Guid.NewGuid(), static (buffer, id) =>
-    {
-        _cacheKeyPrefix.AsSpan().CopyTo(buffer);
-        id.TryFormat(buffer[_cacheKeyPrefix.Length..], out _, "N");
-    });
+    private readonly string _httpClientCacheKey = CreateCacheKey();
 
     private readonly IHttpClientCache _httpClientCache;
     private readonly IConfiguration _config;
@@ -51,6 +46,13 @@ public sealed class ClayOpenApiHttpClient : IClayOpenApiHttpClient
                 }
             };
         }, cancellationToken);
+    }
+
+    private static string CreateCacheKey()
+    {
+        Span<byte> bytes = stackalloc byte[16];
+        Guid.NewGuid().TryWriteBytes(bytes);
+        return System.Buffers.Text.Base64Url.EncodeToString(bytes);
     }
 
     public void Dispose()
